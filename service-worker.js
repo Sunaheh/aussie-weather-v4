@@ -1,5 +1,5 @@
 /* Aussie Weather service worker: offline shell + last-data cache. */
-const CACHE = "aussie-weather-v4-v3";
+const CACHE = "aussie-weather-v4-v4";
 const SHELL = [
   "./",
   "./index.html",
