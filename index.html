@@ -90,6 +90,9 @@ a{color:var(--acc)}
 .cv-area{fill:var(--acc);opacity:.06}
 .cv-rain{fill:var(--acc);opacity:.38}
 .cv-grid{stroke:var(--line);stroke-width:1}
+.cv-mid{stroke:var(--acc);stroke-width:2.5;stroke-dasharray:5 4;stroke-linecap:round}
+.cv-mid-pill{fill:var(--acc)}
+.cv-mid-lab{fill:var(--paper);font-size:10.5px;font-weight:700}
 .cv-lab{fill:var(--faint);font-size:10.5px}
 .cv-peak{fill:var(--ink);font-size:11.5px;font-weight:650}
 .cv-dot{fill:var(--paper);stroke:var(--acc);stroke-width:2.5}
@@ -253,7 +256,7 @@ a{color:var(--acc)}
     <div id="tidesBody"><div class="loading">Fetching tides…</div></div>
   </section>
 
-  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · curve update · tap to check for updates</button>
+  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · marker update · tap to check for updates</button>
   <nav class="nav" id="mainNav">
     <button data-tab="weather" class="active" onclick="switchTab('weather')">Forecast</button>
     <button data-tab="radar" onclick="switchTab('radar')">Radar</button>
@@ -485,8 +488,6 @@ function buildCurve(pts, opts){
     ? clampX(midX - 44) : x;
   let g = "";
   g += `<line class="cv-grid" x1="${padL}" y1="${Y(temps[peakI]).toFixed(1)}" x2="${W - padR}" y2="${Y(temps[peakI]).toFixed(1)}" stroke-dasharray="2 4"/>`;
-  if (midX > 0)
-    g += `<line class="cv-grid" x1="${midX.toFixed(1)}" y1="${top - 6}" x2="${midX.toFixed(1)}" y2="${rainBase}"/>`;
   g += `<path class="cv-area" d="${area}"/><path class="cv-line" d="${line}"/>`;
   pts.forEach((p,i) => {
     if (p.rain != null && p.rain >= 10){
@@ -496,6 +497,10 @@ function buildCurve(pts, opts){
     }
   });
   g += `<line class="cv-grid" x1="${padL}" y1="${rainBase}" x2="${W - padR}" y2="${rainBase}"/>`;
+  /* midnight marker: thick dashed accent line over curve + rain zone
+     down to the "Tomorrow" pill, drawn last so nothing softens it */
+  if (midX > 0)
+    g += `<line class="cv-mid" x1="${midX.toFixed(1)}" y1="${top - 12}" x2="${midX.toFixed(1)}" y2="${H - 21}"/>`;
   g += `<text class="cv-peak" x="${avoidMid(clampX(X(peakI))).toFixed(1)}" y="${(Y(temps[peakI]) - 8).toFixed(1)}" text-anchor="middle">${Math.round(temps[peakI])}° ${fmtHour(pts[peakI].time)}</text>`;
   if (troughI !== peakI)
     g += `<text class="cv-lab" x="${avoidMid(clampX(X(troughI))).toFixed(1)}" y="${Math.min(Y(temps[troughI]) + 16, rainBase - rainH - 2).toFixed(1)}" text-anchor="middle">${Math.round(temps[troughI])}° ${fmtHour(pts[troughI].time)}</text>`;
@@ -517,8 +522,11 @@ function buildCurve(pts, opts){
     const lab = (i === 0 && o.firstLabel) ? o.firstLabel : fmtHour(pts[i].time);
     g += `<text class="cv-lab" x="${X(i).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}">${lab}</text>`;
   });
-  if (midX > 0)
-    g += `<text class="cv-lab" x="${Math.max(34, Math.min(W - 34, midX)).toFixed(1)}" y="${H - 8}" text-anchor="middle">Tomorrow</text>`;
+  if (midX > 0){
+    const pillW = 66, tx = Math.max(pillW / 2 + 2, Math.min(W - pillW / 2 - 2, midX));
+    g += `<rect class="cv-mid-pill" x="${(tx - pillW / 2).toFixed(1)}" y="${H - 21}" width="${pillW}" height="18" rx="9"/>`
+       + `<text class="cv-mid-lab" x="${tx.toFixed(1)}" y="${H - 8.5}" text-anchor="middle">Tomorrow</text>`;
+  }
   if (o.interactive){
     g += `<circle class="cv-dot" cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="4"/>`;
     g += `<circle class="cv-sel" id="curveSelDot" cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="5"/>`;
@@ -631,7 +639,7 @@ function openSettings(){ document.getElementById("sgKeyInput").value = state.sto
 function closeModals(){ document.querySelectorAll(".sheet-bg").forEach(m => m.classList.remove("open")); }
 function saveSettings(){ state.stormglassKey = document.getElementById("sgKeyInput").value.trim(); saveState(); closeModals(); loadTides(); }
 function updateNow(){ location.href = location.pathname + "?v=" + Date.now(); }
-const BUILD_ID = "2026-12-28b", BUILD_LABEL = "28 Dec 2026 (curve update)";
+const BUILD_ID = "2026-12-28c", BUILD_LABEL = "28 Dec 2026 (marker update)";
 async function checkLatestBuild(){
   const out = document.getElementById("buildResult");
   out.textContent = "Checking…";
