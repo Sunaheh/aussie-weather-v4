@@ -87,6 +87,7 @@ a{color:var(--acc)}
 .normal-line{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.45}
 .curve-svg{width:100%;height:auto;display:block;touch-action:pan-y;margin-top:4px}
 .cv-line{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.cv-line-tom2{fill:none;stroke:var(--mut);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:6 5}
 .cv-line-tom{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:6 5}
 .cv-area{fill:var(--acc);opacity:.06}
 .cv-rain{fill:var(--acc);opacity:.38}
@@ -257,7 +258,7 @@ a{color:var(--acc)}
     <div id="tidesBody"><div class="loading">Fetching tides…</div></div>
   </section>
 
-  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · split curve · tap to check for updates</button>
+  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · overlay curve · tap to check for updates</button>
   <nav class="nav" id="mainNav">
     <button data-tab="weather" class="active" onclick="switchTab('weather')">Forecast</button>
     <button data-tab="radar" onclick="switchTab('radar')">Radar</button>
@@ -461,13 +462,16 @@ function buildCurve(pts, opts){
   const padL = 16, padR = 16, top = 24;
   const rainBase = H - 26, rainH = 13, curveBot = rainBase - rainH - 8;
   const temps = pts.map(p => p.temp);
-  let lo = Math.min(...temps), hi = Math.max(...temps);
+  const temps2 = o.pts2 ? o.pts2.map(p => p.temp) : [];
+  let lo = Math.min(...temps, ...temps2), hi = Math.max(...temps, ...temps2);
   if (hi - lo < 4){ const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
   lo -= 1; hi += 1;
   const plotW = W - padL - padR;
   const t0 = new Date(pts[0].time).getTime();
   const tN = new Date(pts[pts.length - 1].time).getTime();
-  const frac = i => o.interactive
+  const frac = i => o.pts2
+    ? (pts.length < 2 ? 0 : i / (pts.length - 1))
+    : o.interactive
     ? curveFraction(new Date(pts[i].time).getTime(), t0, tN)
     : (pts.length < 2 ? 0 : i / (pts.length - 1));
   const X = i => padL + frac(i) * plotW;
@@ -475,7 +479,7 @@ function buildCurve(pts, opts){
     const a = Math.max(0, i - 1), b = Math.min(pts.length - 1, i + 1);
     return b === a ? plotW : (X(b) - X(a)) / (b - a);
   };
-  const midMs = o.interactive ? curveMidnight(t0) : -1;
+  const midMs = o.interactive && !o.pts2 ? curveMidnight(t0) : -1;
   const midX = (midMs > t0 && midMs < tN)
     ? padL + curveFraction(midMs, t0, tN) * plotW : -1;
   const Y = t => top + (hi - t) / (hi - lo) * (curveBot - top);
@@ -500,6 +504,12 @@ function buildCurve(pts, opts){
       lineSvg = `<path class="cv-line" d="${smoothPath(xy.slice(0, split).concat([midPt]))}"/>`
               + `<path class="cv-line-tom" d="${smoothPath([midPt].concat(xy.slice(split)))}"/>`;
     }
+  }
+  if (o.pts2 && o.pts2.length >= 2){
+    const xy2 = o.pts2.map((p,i) => [padL + i / (o.pts2.length - 1) * plotW, Y(p.temp)]);
+    g += `<path class="cv-line-tom2" d="${smoothPath(xy2)}"/>`;
+    const pk2 = temps2.indexOf(Math.max(...temps2));
+    g += `<text class="cv-lab" x="${clampX(xy2[pk2][0]).toFixed(1)}" y="${(xy2[pk2][1] - 8).toFixed(1)}" text-anchor="middle">${Math.round(temps2[pk2])}° ${fmtHour(o.pts2[pk2].time)}</text>`;
   }
   g += `<path class="cv-area" d="${area}"/>` + lineSvg;
   pts.forEach((p,i) => {
@@ -532,7 +542,7 @@ function buildCurve(pts, opts){
   labelIdx.push(pts.length - 1);
   labelIdx.forEach(i => {
     const anchor = i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle";
-    const lab = (i === 0 && o.firstLabel) ? o.firstLabel : fmtHour(pts[i].time);
+    const lab = (!o.pts2 && i === 0 && o.firstLabel) ? o.firstLabel : fmtHour(pts[i].time);
     g += `<text class="cv-lab" x="${X(i).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}">${lab}</text>`;
   });
   if (midX > 0){
@@ -541,7 +551,8 @@ function buildCurve(pts, opts){
        + `<text class="cv-mid-lab" x="${tx.toFixed(1)}" y="${H - 8.5}" text-anchor="middle">Tomorrow</text>`;
   }
   if (o.interactive){
-    g += `<circle class="cv-dot" cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="4"/>`;
+    const dotI = o.nowIdx != null && xy[o.nowIdx] ? o.nowIdx : 0;
+    g += `<circle class="cv-dot" cx="${xy[dotI][0].toFixed(1)}" cy="${xy[dotI][1].toFixed(1)}" r="4"/>`;
     g += `<circle class="cv-sel" id="curveSelDot" cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="5"/>`;
     pts.forEach((p,i) => {
       const lab = i === 0 ? "Now" : fmtHour(p.time);
@@ -652,7 +663,7 @@ function openSettings(){ document.getElementById("sgKeyInput").value = state.sto
 function closeModals(){ document.querySelectorAll(".sheet-bg").forEach(m => m.classList.remove("open")); }
 function saveSettings(){ state.stormglassKey = document.getElementById("sgKeyInput").value.trim(); saveState(); closeModals(); loadTides(); }
 function updateNow(){ location.href = location.pathname + "?v=" + Date.now(); }
-const BUILD_ID = "2026-12-28h", BUILD_LABEL = "28 Dec 2026 (split curve)";
+const BUILD_ID = "2026-12-28i", BUILD_LABEL = "28 Dec 2026 (overlay curve)";
 async function checkLatestBuild(){
   const out = document.getElementById("buildResult");
   out.textContent = "Checking…";
@@ -937,36 +948,38 @@ async function loadWeather(){
   const h = ec.hourly;
   let startIdx = h.time.findIndex(t => new Date(t).getTime() >= now.getTime() - 3600000);
   if (startIdx < 0) startIdx = 0;
-  const curvePts = [];
+  const todayStr = ec.daily.time[todayIdx];
+  const tomStr = ec.daily.time[todayIdx + 1];
+  const dayAfterStr = ec.daily.time[todayIdx + 2] || "";
+  const mkPt = i => ({ time: h.time[i], temp: h.temperature_2m[i],
+                       rain: h.precipitation_probability[i] ?? 0, i });
+  const curvePts = [], tomPts = [];
+  h.time.forEach((t, i) => {
+    if (t.startsWith(todayStr) || t === tomStr + "T00:00") curvePts.push(mkPt(i));
+    if (t.startsWith(tomStr) || t === dayAfterStr + "T00:00") tomPts.push(mkPt(i));
+  });
   hourDetails = [];
   curveSel = -1;
-  for (let k = 0; k < 25; k++){
-    const i = startIdx + k;
-    if (i >= h.time.length) break;
-    const pr = h.precipitation_probability[i] ?? 0;
-    const temp = k === 0 ? curTemp : h.temperature_2m[i];
-    curvePts.push({ time: h.time[i], temp, rain: pr });
-    const sameDay = h.time[i].slice(0,10) === ec.daily.time[todayIdx];
-    const label = k === 0 ? "Now"
-      : fmtHour(h.time[i]) + (sameDay ? "" : " " + new Date(h.time[i]).toLocaleDateString("en-AU",{weekday:"short"}));
+  curvePts.forEach((p, k) => {
+    const i = p.i, q = tomPts[k];
+    const pr = p.rain, mm = h.precipitation[i];
     const condH = wmoToInfo(h.weather_code[i]);
     const uvI = uv && uv.hourly ? uv.hourly.time.indexOf(h.time[i]) : -1;
     const uvH = uvI >= 0 ? uv.hourly.uv_index[uvI] : null;
     const visH = h.visibility[i] != null ? h.visibility[i]/1000 : null;
-    const mm = h.precipitation[i];
     hourDetails[k] = `
-      <h4>${label} · ${condH}</h4>
-      <div class="src">Expected conditions · ECMWF model${k === 0 && obsHit ? ` · current temperature measured at BOM ${esc(obsHit.obs.name)}` : ""}</div>
-      <div class="kv"><span>Temperature</span><b>${k === 0 && obsHit ? Math.round(curTemp) + "° measured · " : ""}${Math.round(h.temperature_2m[i])}°${k === 0 && obsHit ? " modelled" : ""}</b></div>
-      <div class="kv"><span>Feels like</span><b>${Math.round(h.apparent_temperature[i])}°</b></div>
-      <div class="kv"><span>Rain</span><b>${pr}% chance${mm != null ? ` · ${mm} mm expected` : ""}</b></div>
+      <h4>${fmtHour(h.time[i])} · ${condH}</h4>
+      <div class="src">Expected conditions · ECMWF model</div>
+      <div class="kv"><span>Today</span><b>${Math.round(p.temp)}° · feels ${Math.round(h.apparent_temperature[i])}°</b></div>
+      ${q ? `<div class="kv"><span>Tomorrow same time</span><b>${Math.round(q.temp)}° · ${wmoToInfo(h.weather_code[q.i])} · rain ${q.rain}%</b></div>` : ""}
+      <div class="kv"><span>Rain today</span><b>${pr}% chance${mm != null ? ` · ${mm} mm expected` : ""}</b></div>
       <div class="kv"><span>Wind</span><b>${compass(h.wind_direction_10m[i])} ${Math.round(h.wind_speed_10m[i])} km/h · gusts ${Math.round(h.wind_gusts_10m[i])} km/h</b></div>
       <div class="kv"><span>Humidity</span><b>${Math.round(h.relative_humidity_2m[i])}%</b></div>
       <div class="kv"><span>Visibility</span><b>${visH != null ? (visH >= 10 ? Math.round(visH) : Math.round(visH*10)/10) + " km" : "—"}</b></div>
       ${uvH != null ? `<div class="kv"><span>UV</span><b>${Math.round(uvH*10)/10} · ${uvMeta(uvH).cat} (modelled)</b></div>` : ""}`;
-  }
-  const curveSvg = buildCurve(curvePts, { interactive:true, firstLabel:"Now",
-    labelIdx:[0, 6, 12, 18, curvePts.length - 1] });
+  });
+  const curveSvg = buildCurve(curvePts, { interactive:true, pts2: tomPts,
+    nowIdx: Math.min(24, now.getHours()) });
 
   /* rain soon: one plain sentence, only when the hourly model actually
      expects rain in the next hour or two. No fake minute-level precision. */
@@ -1067,7 +1080,7 @@ async function loadWeather(){
       ${rainSoon ? `<div class="rain-soon"><i></i>${rainSoon}</div>` : ""}
       <div class="normal-line" id="normalLine" hidden></div>
     </div>
-    <div class="sec"><h3><span>Next 24 hours</span><span class="src">ECMWF model · tap the curve</span></h3>
+    <div class="sec"><h3><span>Today vs tomorrow</span><span class="src">ECMWF model · tap the curve</span></h3><div class="src" style="margin:2px 0 4px">— Today · - - Tomorrow</div>
       ${curveSvg}
       <div class="hour-detail" id="hourDetail" aria-live="polite"></div></div>
     <div class="sec"><h3><span>Next 7 days</span><span class="src">${precisHit ? "BOM " + esc(precisHit.town.name) + " · " : ""}tap a day</span></h3>
