@@ -119,7 +119,9 @@ a{color:var(--acc)}
 .detail.open{display:block}
 .detail b{color:var(--ink);font-weight:600}
 .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px 14px;padding:10px 0 2px}
-.stat{text-align:left;padding:0;width:100%}
+.stat{text-align:left;padding:0;width:100%;cursor:pointer}
+.stat:active{opacity:.65}
+.stat small .chev{display:inline;color:var(--faint);font-size:12px;margin-left:2px}
 .stat small{display:block;color:var(--faint);font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-bottom:3px}
 .stat b{font-size:16px;font-weight:600;display:block}
 .stat span{display:block;color:var(--mut);font-size:12px;margin-top:2px;line-height:1.4}
@@ -247,6 +249,16 @@ a{color:var(--acc)}
     </div>
   </section>
 
+  <!-- WIND -->
+  <section id="tab-wind" class="view map-view">
+    <div class="map-stage"><iframe id="windFrame" title="Wind map" loading="lazy"></iframe></div>
+    <div class="map-bar">
+      <button onclick="switchTab('weather')">‹ Forecast</button>
+      <a id="windExtLink" href="https://www.windy.com/" target="_blank" rel="noopener">Full map</a>
+      <span>Windy · ECMWF model wind, not measured</span>
+    </div>
+  </section>
+
   <!-- UV -->
   <section id="tab-uv" class="view">
     <div id="uvBody"><div class="loading">Fetching UV…</div></div>
@@ -258,7 +270,7 @@ a{color:var(--acc)}
     <div id="tidesBody"><div class="loading">Fetching tides…</div></div>
   </section>
 
-  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · overlay curve · tap to check for updates</button>
+  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · touch points · tap to check for updates</button>
   <nav class="nav" id="mainNav">
     <button data-tab="weather" class="active" onclick="switchTab('weather')">Forecast</button>
     <button data-tab="radar" onclick="switchTab('radar')">Radar</button>
@@ -308,6 +320,14 @@ a{color:var(--acc)}
     <button class="text-btn" onclick="checkLatestBuild()">Check if this is the latest build</button>
     <div class="build-result" id="buildResult" role="status"></div>
     <p style="margin-top:18px">Everything else in this app is free and needs no key. Measured BOM station observations arrive via a small relay that refreshes about every 10 minutes, and measured UV comes directly from ARPANSA; if it's stale, the app says so and falls back to modelled figures, labelled as modelled.</p>
+  </div>
+</div>
+
+<!-- Stat detail sheet -->
+<div class="sheet-bg" id="statModal" onclick="if(event.target===this)closeModals()">
+  <div class="sheet">
+    <div class="sheet-head"><button class="sheet-close" onclick="closeModals()" aria-label="Close">✕</button><h2 id="statTitle">Detail</h2></div>
+    <div id="statBody"></div>
   </div>
 </div>
 
@@ -657,13 +677,31 @@ function switchTab(tab){
   if (tab === "radar") initRadar();
   if (tab === "stations") initStations();
   if (tab === "lightning" && lightningKey !== state.lat + "," + state.lon) loadLightning(7, state.lat, state.lon);
+  if (tab === "wind" && windKey !== state.lat + "," + state.lon) loadWind();
+}
+let windKey = "";
+function loadWind(){
+  windKey = state.lat + "," + state.lon;
+  const lat = state.lat.toFixed(3), lon = state.lon.toFixed(3);
+  document.getElementById("windFrame").src =
+    `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=8&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&marker=true&message=true`;
+  document.getElementById("windExtLink").href =
+    `https://www.windy.com/?wind,${lat},${lon},8`;
+}
+let statDetails = {};
+function openStatDetail(key){
+  const d = statDetails[key];
+  if (!d) return;
+  document.getElementById("statTitle").textContent = d.title;
+  document.getElementById("statBody").innerHTML = d.html;
+  document.getElementById("statModal").classList.add("open");
 }
 function openSearch(){ document.getElementById("searchModal").classList.add("open"); setTimeout(()=>document.getElementById("searchInput").focus(),80); }
 function openSettings(){ document.getElementById("sgKeyInput").value = state.stormglassKey || ""; document.getElementById("settingsModal").classList.add("open"); }
 function closeModals(){ document.querySelectorAll(".sheet-bg").forEach(m => m.classList.remove("open")); }
 function saveSettings(){ state.stormglassKey = document.getElementById("sgKeyInput").value.trim(); saveState(); closeModals(); loadTides(); }
 function updateNow(){ location.href = location.pathname + "?v=" + Date.now(); }
-const BUILD_ID = "2026-12-28i", BUILD_LABEL = "28 Dec 2026 (overlay curve)";
+const BUILD_ID = "2026-12-28j", BUILD_LABEL = "28 Dec 2026 (touch points)";
 async function checkLatestBuild(){
   const out = document.getElementById("buildResult");
   out.textContent = "Checking…";
@@ -863,7 +901,7 @@ async function loadWeather(){
   const base = `latitude=${state.lat}&longitude=${state.lon}&timezone=auto`;
   const ecmwfUrl = `https://api.open-meteo.com/v1/forecast?${base}&models=ecmwf_ifs`
     + `&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,precipitation`
-    + `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,relative_humidity_2m`
+    + `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,relative_humidity_2m,dew_point_2m,pressure_msl`
     + `&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max`
     + `&past_days=1&forecast_days=7`;
   const uvUrl = `https://api.open-meteo.com/v1/forecast?${base}`
@@ -1039,13 +1077,41 @@ async function loadWeather(){
   const moon = moonInfo(now);
   const eAqi = aq && aq.current ? aq.current.european_aqi : null;
   const windShort = windVal.replace(/ km\/h$/, "");
+  /* stat detail sheets: current + hourly today from data already fetched */
+  const pressureNow = obsHit && obsHit.obs.pressure != null ? obsHit.obs.pressure : cur.pressure_msl;
+  const pressureSrc = obsHit && obsHit.obs.pressure != null
+    ? `measured at BOM ${esc(obsHit.obs.name)}` : "modelled (ECMWF)";
+  const todayHours = [];
+  h.time.forEach((t,i) => { if (t.startsWith(todayStr)) todayHours.push(i); });
+  const hourRows = fn => todayHours.map(i =>
+    `<div class="kv"><span>${fmtHour(h.time[i])}</span><b>${fn(i)}</b></div>`).join("");
+  const sunrise = ec.daily.sunrise[todayIdx], sunset = ec.daily.sunset[todayIdx];
+  const dayMins = Math.round((new Date(sunset) - new Date(sunrise)) / 60000);
+  const solarNoon = new Date((new Date(sunrise).getTime() + new Date(sunset).getTime()) / 2);
+  statDetails = {
+    humidity: { title: "Humidity", html: `
+      <p>Now <b>${humVal != null ? Math.round(humVal) + "%" : "—"}</b>, dew point <b>${dewVal != null ? Math.round(dewVal) + "°" : "—"}</b>${obsHit ? ` · measured at BOM ${esc(obsHit.obs.name)}` : " · modelled (ECMWF)"}. Hourly today is ECMWF model.</p>
+      ${hourRows(i => `${h.relative_humidity_2m[i] != null ? Math.round(h.relative_humidity_2m[i]) + "%" : "—"} · dew ${h.dew_point_2m && h.dew_point_2m[i] != null ? Math.round(h.dew_point_2m[i]) + "°" : "—"}`)}` },
+    pressure: { title: "Pressure", html: `
+      <p>Now <b>${pressureNow != null ? Math.round(pressureNow) + " hPa" : "—"}</b> · ${pressureSrc}. Hourly today is ECMWF model.</p>
+      ${hourRows(i => h.pressure_msl && h.pressure_msl[i] != null ? Math.round(h.pressure_msl[i]) + " hPa" : "—")}` },
+    sun: { title: "Sun", html: `
+      <div class="kv"><span>Sunrise</span><b>${fmtTime(sunrise)}</b></div>
+      <div class="kv"><span>Sunset</span><b>${fmtTime(sunset)}</b></div>
+      <div class="kv"><span>Day length</span><b>${Math.floor(dayMins/60)}h ${dayMins%60}m</b></div>
+      <div class="kv"><span>Solar noon</span><b>${fmtTime(solarNoon)}</b></div>
+      <div class="kv"><span>UV peak</span><b>${uvPeak != null ? uvPeak + " (" + uvPeakMeta.cat.toLowerCase() + ", modelled)" + (uvPeakTime ? " around " + fmtHour(uvPeakTime) : "") : "—"}</b></div>
+      <div class="kv"><span>UV protection</span><b>${protStart ? fmtTime(protStart) + " – " + fmtTime(protEnd) : "not needed today"}</b></div>
+      ${ec.daily.sunrise[todayIdx+1] ? `<div class="kv"><span>Tomorrow</span><b>${fmtTime(ec.daily.sunrise[todayIdx+1])} – ${fmtTime(ec.daily.sunset[todayIdx+1])}</b></div>` : ""}` }
+  };
   const stats = `
-    <div class="stat"><small>Wind</small><b>${esc(windShort)}</b><span>${esc(windSub.replace(/^Gusts /, "gusts ").replace(/ · (measured|modelled)$/, ""))}</span></div>
-    <button class="stat" onclick="switchTab('uv')"><small>UV</small><b>${uvNow != null ? Math.round(uvNow*10)/10 + " " + uvNowMeta.cat : "—"}</b><span>${uvPeak != null ? `peak ${uvPeak} modelled` : esc(uvNowLabel)}</span></button>
-    <div class="stat"><small>Rain</small><b>${rainSince9 != null ? rainSince9 + " mm" : rainChance + "%"}</b><span>${rainSince9 != null ? "since 9 am · measured" : "chance today · modelled"}</span></div>
-    <div class="stat"><small>Humidity</small><b>${humVal != null ? Math.round(humVal) + "%" : "—"}</b><span>dew point ${dewVal != null ? Math.round(dewVal) + "°" : "—"}</span></div>
-    <div class="stat"><small>Sun</small><b>${fmtTime(ec.daily.sunrise[todayIdx])}–${fmtTime(ec.daily.sunset[todayIdx])}</b><span>sunrise–sunset</span></div>
-    <button class="stat" onclick="switchTab('tides')"><small>Next tide</small>${lastTideSummary
+    <button class="stat" onclick="switchTab('wind')" aria-label="Wind map"><small>Wind <span class="chev">›</span></small><b>${esc(windShort)}</b><span>${esc(windSub.replace(/^Gusts /, "gusts ").replace(/ · (measured|modelled)$/, ""))}</span></button>
+    <button class="stat" onclick="switchTab('uv')" aria-label="UV index"><small>UV <span class="chev">›</span></small><b>${uvNow != null ? Math.round(uvNow*10)/10 + " " + uvNowMeta.cat : "—"}</b><span>${uvPeak != null ? `peak ${uvPeak} modelled` : esc(uvNowLabel)}</span></button>
+    <button class="stat" onclick="switchTab('radar')" aria-label="Rain radar"><small>Rain <span class="chev">›</span></small><b>${rainSince9 != null ? rainSince9 + " mm" : rainChance + "%"}</b><span>${rainSince9 != null ? "since 9 am · measured" : "chance today · modelled"}</span></button>
+    <button class="stat" onclick="openStatDetail('humidity')" aria-label="Humidity detail"><small>Humidity <span class="chev">›</span></small><b>${humVal != null ? Math.round(humVal) + "%" : "—"}</b><span>dew point ${dewVal != null ? Math.round(dewVal) + "°" : "—"}</span></button>
+    <button class="stat" onclick="openStatDetail('pressure')" aria-label="Pressure detail"><small>Pressure <span class="chev">›</span></small><b>${pressureNow != null ? Math.round(pressureNow) + " hPa" : "—"}</b><span>${obsHit && obsHit.obs.pressure != null ? "measured" : "modelled"}</span></button>
+    <button class="stat" onclick="openStatDetail('sun')" aria-label="Sun detail"><small>Sun <span class="chev">›</span></small><b>${fmtTime(ec.daily.sunrise[todayIdx])}–${fmtTime(ec.daily.sunset[todayIdx])}</b><span>sunrise–sunset</span></button>
+    <button class="stat" onclick="switchTab('tides')" aria-label="Tides"><small>Next tide <span class="chev">›</span></small>${lastTideSummary
       ? `<b>${esc(lastTideSummary.value)}</b><span>${esc(lastTideSummary.sub)}</span>`
       : `<b>—</b><span>see Tides tab</span>`}</button>`;
   const moreDetail = `
@@ -1096,7 +1162,8 @@ async function loadWeather(){
   try{ localStorage.setItem("aw4_last_render", JSON.stringify({
     place: state.name, html: body.innerHTML,
     source: document.getElementById("sourceLine").textContent, at: Date.now() }));
-    localStorage.setItem("aw4_hour_details", JSON.stringify(hourDetails)); }catch(e){}
+    localStorage.setItem("aw4_hour_details", JSON.stringify(hourDetails));
+    localStorage.setItem("aw4_stat_details", JSON.stringify(statDetails)); }catch(e){}
   loadNormalSentence(hi);
 }
 /* ---------- UV tab ---------- */
@@ -1420,6 +1487,8 @@ try{
     document.getElementById("sourceLine").textContent = cached.source + " · updating…";
     const hd = JSON.parse(localStorage.getItem("aw4_hour_details") || "null");
     if (Array.isArray(hd)) hourDetails = hd;
+    const sd = JSON.parse(localStorage.getItem("aw4_stat_details") || "null");
+    if (sd && typeof sd === "object") statDetails = sd;
   }
 }catch(e){}
 refreshAll(false);
