@@ -87,6 +87,7 @@ a{color:var(--acc)}
 .normal-line{font-size:13px;color:var(--mut);margin-top:6px;line-height:1.45}
 .curve-svg{width:100%;height:auto;display:block;touch-action:pan-y;margin-top:4px}
 .cv-line{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.cv-line-tom{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:6 5}
 .cv-area{fill:var(--acc);opacity:.06}
 .cv-rain{fill:var(--acc);opacity:.38}
 .cv-grid{stroke:var(--line);stroke-width:1}
@@ -256,7 +257,7 @@ a{color:var(--acc)}
     <div id="tidesBody"><div class="loading">Fetching tides…</div></div>
   </section>
 
-  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · Laverton station · tap to check for updates</button>
+  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · split curve · tap to check for updates</button>
   <nav class="nav" id="mainNav">
     <button data-tab="weather" class="active" onclick="switchTab('weather')">Forecast</button>
     <button data-tab="radar" onclick="switchTab('radar')">Radar</button>
@@ -488,7 +489,19 @@ function buildCurve(pts, opts){
     ? clampX(midX - 44) : x;
   let g = "";
   g += `<line class="cv-grid" x1="${padL}" y1="${Y(temps[peakI]).toFixed(1)}" x2="${W - padR}" y2="${Y(temps[peakI]).toFixed(1)}" stroke-dasharray="2 4"/>`;
-  g += `<path class="cv-area" d="${area}"/><path class="cv-line" d="${line}"/>`;
+  /* two lines split at midnight: today solid blue, tomorrow dashed */
+  let lineSvg = `<path class="cv-line" d="${line}"/>`;
+  if (midX > 0){
+    let split = pts.findIndex(p => new Date(p.time).getTime() >= midMs);
+    if (split > 0){
+      const tA = new Date(pts[split - 1].time).getTime(), tB = new Date(pts[split].time).getTime();
+      const f = (midMs - tA) / (tB - tA);
+      const midPt = [midX, xy[split - 1][1] + f * (xy[split][1] - xy[split - 1][1])];
+      lineSvg = `<path class="cv-line" d="${smoothPath(xy.slice(0, split).concat([midPt]))}"/>`
+              + `<path class="cv-line-tom" d="${smoothPath([midPt].concat(xy.slice(split)))}"/>`;
+    }
+  }
+  g += `<path class="cv-area" d="${area}"/>` + lineSvg;
   pts.forEach((p,i) => {
     if (p.rain != null && p.rain >= 10){
       const bh = Math.max(2, rainH * Math.min(100, p.rain) / 100);
@@ -639,7 +652,7 @@ function openSettings(){ document.getElementById("sgKeyInput").value = state.sto
 function closeModals(){ document.querySelectorAll(".sheet-bg").forEach(m => m.classList.remove("open")); }
 function saveSettings(){ state.stormglassKey = document.getElementById("sgKeyInput").value.trim(); saveState(); closeModals(); loadTides(); }
 function updateNow(){ location.href = location.pathname + "?v=" + Date.now(); }
-const BUILD_ID = "2026-12-28g", BUILD_LABEL = "28 Dec 2026 (Laverton station)";
+const BUILD_ID = "2026-12-28h", BUILD_LABEL = "28 Dec 2026 (split curve)";
 async function checkLatestBuild(){
   const out = document.getElementById("buildResult");
   out.textContent = "Checking…";
