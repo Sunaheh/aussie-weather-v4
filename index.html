@@ -256,7 +256,7 @@ a{color:var(--acc)}
     <div id="tidesBody"><div class="loading">Fetching tides…</div></div>
   </section>
 
-  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · icon aligned · tap to check for updates</button>
+  <button class="build-stamp" id="buildStamp" onclick="openSettings();checkLatestBuild()">Build 28 Dec 2026 · Laverton station · tap to check for updates</button>
   <nav class="nav" id="mainNav">
     <button data-tab="weather" class="active" onclick="switchTab('weather')">Forecast</button>
     <button data-tab="radar" onclick="switchTab('radar')">Radar</button>
@@ -639,7 +639,7 @@ function openSettings(){ document.getElementById("sgKeyInput").value = state.sto
 function closeModals(){ document.querySelectorAll(".sheet-bg").forEach(m => m.classList.remove("open")); }
 function saveSettings(){ state.stormglassKey = document.getElementById("sgKeyInput").value.trim(); saveState(); closeModals(); loadTides(); }
 function updateNow(){ location.href = location.pathname + "?v=" + Date.now(); }
-const BUILD_ID = "2026-12-28f", BUILD_LABEL = "28 Dec 2026 (icon aligned)";
+const BUILD_ID = "2026-12-28g", BUILD_LABEL = "28 Dec 2026 (Laverton station)";
 async function checkLatestBuild(){
   const out = document.getElementById("buildResult");
   out.textContent = "Checking…";
@@ -753,15 +753,18 @@ function relayFresh(maxMins){
 }
 function nearestObs(){
   if (!relay || !Array.isArray(relay.observations)) return null;
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity, bestKm = 0;
   for (const o of relay.observations){
     if (o.temp == null || o.lat == null) continue;
     if (ageMins(o.observed_at) > 120) continue;         // stale station reading
     const d = distKm(state.lat, state.lon, o.lat, o.lon);
-    if (d < bd){ bd = d; best = o; }
+    // Matt wants Laverton RAAF (BOM's Laverton North station, inland)
+    // over coastal Point Cook, ~4° cooler in a sea breeze despite nearer.
+    const score = o.name === "Laverton RAAF" && d <= 25 ? d * 0.5 : d;
+    if (score < bd){ bd = score; best = o; bestKm = d; }
   }
-  if (!best || bd > 60) return null;
-  return { obs: best, km: Math.round(bd) };
+  if (!best || bestKm > 60) return null;
+  return { obs: best, km: Math.round(bestKm) };
 }
 function nearestUvSite(){
   if (!relay || !Array.isArray(relay.uv)) return null;
